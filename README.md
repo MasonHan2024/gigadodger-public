@@ -2,6 +2,12 @@
 
 GigaDodger plans short routes through moving hazards. It also models the decisions around a run, including when to regroup, wait at a portal, or give up on a route because the next tile is unknown.
 
+**Technical note · [When does extra search change a dodge?](docs/dodge-planning.md)**
+
+[Two-page PDF](output/pdf/dodge-planning.pdf) · [Anonymized decisions and analysis](docs/pilot/)
+
+In a pilot on 316 recorded starting states, a second search pass lowered the route score in 28 cases at a cap of 128 proposals. It changed nine opening moves and reduced predicted contacts in two cases. The note explains why the other score improvements could leave the player moving in exactly the same direction.
+
 This repository is the **offline source snapshot** of the 1.5.0 planner and queue, with the December 30 health-accounting correction. It includes a standalone C++ example and a JavaScript simulation suite. Both run without a game installation, account, network connection, or external dataset.
 
 ## Try one crossing
