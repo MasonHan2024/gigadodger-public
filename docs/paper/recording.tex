@@ -1,0 +1,57 @@
+% One coordinate unit is one tile. Both views use the initial player as origin.
+\begin{center}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\small,>=Stealth]
+\node[anchor=west,inner sep=0,text=navy] at (0,208) {\bfseries A\quad The first snapshot};
+\node[anchor=west,inner sep=0,text=navy] at (231,208) {\bfseries B\quad Recorded positions};
+\begin{scope}[shift={(99,99)},x=18pt,y=-18pt]
+  \fill[navy] (-5.5,-5.5) rectangle (5.5,5.5);
+  \foreach \k in {-5,...,5}{
+     \draw[white!10!navy,line width=.35pt] (\k,-5.5)--(\k,5.5) (-5.5,\k)--(5.5,\k);}
+  \begin{scope}
+    \clip (-5.5,-5.5) rectangle (5.5,5.5);
+    \newcommand{\shot}[4]{%
+      \draw[apricot,-{Stealth[length=2.7pt,width=2.6pt]},line width=.8pt]
+        (#1,#2) -- ++(#3,#4);
+      \fill[apricot] (#1,#2) circle[radius=1.05pt];}
+    \input{shots.tex}
+  \end{scope}
+  \draw[white,densely dashed,line width=.7pt] (-2.3,-.8) rectangle (1.3,2.8);
+  \fill[teallight] (0,0) circle[radius=3.1pt];
+  \draw[white,thin] (0,0) circle[radius=4.6pt];
+  \node[anchor=west,text=white,font=\sffamily\footnotesize] at (1.87,.22) {Player};
+  \draw[white,thin] (1.91,.22)--(.24,.025);
+  \draw[white,line width=1.1pt](-.35,4.82)--(.65,4.82);
+  \node[text=white,anchor=west,font=\sffamily\footnotesize] at (.75,4.82){1 tile};
+\end{scope}
+\draw[gray!55,densely dotted] (122.4,113.4)--(231,198) (122.4,48.6)--(231,0);
+\begin{scope}[shift={(357.5,154)},x=55pt,y=-55pt]
+  \fill[paper] (-2.3,-.8) rectangle (1.3,2.8);
+  \foreach \k in {-2,-1,0,1}{\draw[rule] (\k,-.8)--(\k,2.8);}
+  \foreach \k in {0,1,2}{\draw[rule] (-2.3,\k)--(1.3,\k);}
+  \draw[rule] (-2.3,-.8) rectangle (1.3,2.8);
+  \newread\trackfile
+  \openin\trackfile=track.dat
+  \read\trackfile to \headerrow
+  \def\pathdata{}
+  \def\addpoint#1 #2 #3 #4\relax{\edef\pathdata{\pathdata (#2,#3)}}
+  \loop
+    \read\trackfile to \trackrow
+    \ifeof\trackfile\else
+      \expandafter\addpoint\trackrow\relax
+  \repeat
+  \closein\trackfile
+  \draw[teal,line join=round,line cap=round,line width=1.6pt] plot coordinates {\pathdata};
+  \foreach \x/\y in {.1001/.3029,.1977/.5984,-.5229/1.6682,-.8334/1.8618,-1.0542/1.9893,-1.2681/2.1127}
+     \fill[teal] (\x,\y) circle[radius=1.55pt];
+  \foreach \x/\y in {0/0,.3227/.9766,-.0845/1.3837,-1.4623/2.2249}
+     \draw[draw=teal,fill=white,line width=1.45pt] (\x,\y) circle[radius=3.2pt];
+  \node[anchor=east,text=navy,font=\sffamily\footnotesize] at (-.11,-.06) {\bfseries Start};
+  \node[anchor=east,text=navy,font=\sffamily\footnotesize] at (-.11,.18) {0--59 ms};
+  \node[anchor=south,text=navy,font=\sffamily\footnotesize] at (.74,.89) {258};
+  \node[anchor=west,text=navy,font=\sffamily\footnotesize] at (-.01,1.47) {324--569};
+  \node[anchor=west,text=navy,font=\sffamily\footnotesize] at (-1.35,2.31) {871--992 ms};
+  \draw[navy,line width=1pt](-2.05,-.52)--(-1.05,-.52);
+  \node[anchor=west,text=navy,font=\sffamily\footnotesize] at (-1,-.52) {1 tile};
+\end{scope}
+\end{tikzpicture}
+\end{center}

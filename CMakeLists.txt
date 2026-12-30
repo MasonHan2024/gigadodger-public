@@ -18,9 +18,12 @@ add_library(gigadodger STATIC src/features/movement/complexad/ComplexADCore.cpp)
 target_link_libraries(gigadodger PUBLIC planner_options)
 add_executable(crossing examples/crossing.cpp)
 target_link_libraries(crossing PRIVATE gigadodger)
+add_executable(two_shots examples/two_shots.cpp)
+target_link_libraries(two_shots PRIVATE gigadodger)
 
 if(BUILD_TESTING)
     add_test(NAME crossing COMMAND crossing)
+    add_test(NAME two_shots COMMAND two_shots)
     # These white-box tests include the planner implementation to exercise private helpers.
     foreach(suite IN ITEMS routes presets)
         add_executable(${suite} tests/${suite}.cpp)

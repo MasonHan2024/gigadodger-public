@@ -4,13 +4,13 @@ GigaDodger plans short routes through moving hazards. It also models the decisio
 
 **Technical note · [When does extra search change a dodge?](docs/dodge-planning.md)**
 
-[Two-page PDF](output/pdf/dodge-planning.pdf) · [Anonymized decisions and analysis](docs/pilot/)
+[Read the PDF](output/pdf/dodge-planning.pdf) · [LaTeX and figures](docs/paper/) · [Anonymized decisions and analysis](docs/pilot/)
 
 In a pilot on 316 recorded starting states, a second search pass lowered the route score in 28 cases at a cap of 128 proposals. It changed nine opening moves and reduced predicted contacts in two cases. The note explains why the other score improvements could leave the player moving in exactly the same direction.
 
-This repository is the **offline source snapshot** of the 1.5.0 planner and queue, with the December 30 health-accounting correction. It includes a standalone C++ example and a JavaScript simulation suite. Both run without a game installation, account, network connection, or external dataset.
+This repository is the **offline source snapshot** of the 1.5.0 planner and queue, with the December 30 health-accounting correction. It includes two standalone C++ examples and a JavaScript simulation suite. They run without a game installation, account, network connection, or external dataset.
 
-## Try one crossing
+## Try the crossings
 
 A projectile starts three tiles to the left of a stationary player and travels at ten tiles per second. In 300 ms its center will cross the player's starting point. [The example](examples/crossing.cpp) evaluates standing still, then asks all eight presets for a route from the same snapshot.
 
@@ -25,6 +25,8 @@ ctest --test-dir build -C Release --output-on-failure
 Run `build\Release\crossing.exe` with the Visual Studio generator. With Ninja, configure with `-G Ninja -DCMAKE_BUILD_TYPE=Release` and run `build\crossing.exe`.
 
 The example prints the predicted contact count and first movement vector. The vector's length is the fraction of full speed. In the Windows test run, staying put produced one modeled contact. All eight presets found a path with zero modeled contacts. This small case checks that the solver responds to a crossing. It cannot rank the presets by survival rate.
+
+The [two-shot example](examples/two_shots.cpp) reproduces Figure 2 in the paper. Run `two_shots.exe` from the same build directory to see how a 50 ms tap and a 200 ms slow step can reach the same spot while meeting different shots. The example checks all eight outcomes through the planner’s route evaluator.
 
 ## Explore the decisions
 

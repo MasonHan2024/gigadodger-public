@@ -1,51 +1,116 @@
 # When does extra search change a dodge?
 
-*GigaDodger · Technical note · Draft, 30 December 2026*
+*GigaDodger · Technical note · 30 December 2026*
 
-[Two-page PDF](../output/pdf/dodge-planning.pdf) · [Planner source](../src/features/movement/complexad/ComplexADCore.cpp) · [Replay table and analysis](pilot/)
+[Five-page PDF](../output/pdf/dodge-planning.pdf) · [LaTeX and figures](paper/) · [C++ example](../examples/two_shots.cpp) · [Replay data and audit](pilot/)
 
-## 1. Planning problem
+The first command in Figure 1 was to stand still. Just 59 ms later the planner chose to move down and right. By 258 ms it was steering left. How much time should a planner spend improving a turn the player may never take?
 
-Given a snapshot $s$ of terrain, hazard forecasts and player input, choose $H$ movement commands $U=(u_0,\ldots,u_{H-1})$. Each $u_k$ gives a direction and fraction of full speed. The state $x_k$ stores position $p_k$ in tiles, previously counted shots and any movement restrictions. We want a low-cost route that still leaves room to escape.
+We replayed **316 starting states**. An extra search pass found cheaper routes in 28 cases, changed the opening command in nine and reduced predicted contacts in two.
+
+![On the left, 42 shots near the player. On the right, recorded positions show a step down and right, a cut to the left, a pause and a second move left.](paper/shatters.png)
+
+*Figure 1. The Forgotten King’s patience phase in the Shatters.* Arrows show the first 100 ms of forecast displacement. The enlarged square connects 17 recorded player positions over 992 ms. The initial observation was incomplete. The planner counted 446 [segment simulations](../src/features/movement/complexad/ComplexADCore.cpp#L1494-L1496). A route may require several simulations.
+
+## 1. The decision at each update
+
+In *Realm of the Mad God*, players steer between projectiles while trying to stay in range of a target or keep up with a group. Let $s$ be one observation of the terrain, hazard forecasts and player input. Choose a sequence $U=(u_0,\ldots,u_{H-1})$ of velocity commands. The direction of $u_k$ gives the heading. Its length gives the fraction of full speed.
 
 $$
 \begin{aligned}
-\min_{U}\quad & J_s(U)=C_{\mathrm{hazard}}(U)+C_{\mathrm{steering}}(U)+V_s(x_H) \\
-\text{subject to}\quad &x_0=x_{\mathrm{obs}},\quad x_{k+1}=F_s(x_k,u_k,k),\quad \lVert u_k\rVert_2\leq 1.
+\underset{U}{\operatorname{minimize}}\quad
+  & J_s(U)=C_{\mathrm{hazard}}(U)+C_{\mathrm{steering}}(U)+V_s(x_H)\\
+\text{subject to}\quad
+  & x_0=x_{\mathrm{obs}},\quad x_{k+1}=F_s(x_k,u_k,k),\quad \lVert u_k\rVert_2\le 1.
 \end{aligned}
 $$
 
-In free motion, $p_{k+1}=p_k+v\Delta t\,u_k$ at speed $v$ with $\Delta t=25$ ms. The [default horizon](../src/features/movement/complexad/ComplexADTypes.h#L41-L45) is 1.2 s and the maximum is 2 s. Terrain can slow, block or carry the player. Hazard cost includes predicted damage, enemy proximity and dangerous floor. Steering cost includes disagreement with input, turns and goal tracking. The terminal cost $V_s$ estimates the additional danger of continuing from the endpoint.
+The state $x_k$ includes position $p_k$, movement restrictions and shots already counted as hits. On open ground, $p_{k+1}=p_k+v\Delta t\,u_k$, where $v$ is measured in tiles per second and $\Delta t=25$ ms. Walls, conveyors and terrain speed enter through $F_s$. The [default horizon](../src/features/movement/complexad/ComplexADTypes.h#L41-L45) is 1.2 seconds, with a maximum of two seconds.
 
-These terms group the [implemented costs](../src/features/movement/complexad/ComplexADCore.cpp#L1683-L1689). The solver compares a finite set of routes and applies additional rules for player input and safety. In receding-horizon control [\[1\]](https://web.stanford.edu/class/ee364b/lectures/mpc_slides.pdf#page=11), only the opening command is executed before replanning. **How often does lowering the score change that command?**
+The equation groups the [implemented costs](../src/features/movement/complexad/ComplexADCore.cpp#L1683-L1689). A route pays for damage, enemy proximity and unsafe floor, as well as turns and departures from the intended course. The last term estimates the danger of leaving the endpoint. ComplexAD samples a finite set of routes. It can revise the remainder at the next observation, the receding-horizon principle described by [Mayne and colleagues (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9).
 
-## 2. Timing changes the answer
+## 2. A tap and a slow step
 
-For an ordinary projectile with center $q_j(t)$, effective half-width $h_j$ and active interval $I_j$, the [swept box test](../src/features/movement/complexad/ComplexADTypes.h#L91-L105) checks relative motion between samples. With linear interpolation, contact occurs when
+For an ordinary shot with center $q_j(t)$ and effective half-width $h_j$, the [swept box test](../src/features/movement/complexad/ComplexADTypes.h#L91-L105) detects overlap between samples. With linear relative motion during the active part $I_j$ of a step, contact occurs when
 
 $$
-\min_{t\in I_j}\lVert p(t)-q_j(t)\rVert_\infty\leq h_j.
+\min_{t\in I_j}\lVert p(t)-q_j(t)\rVert_\infty\le h_j.
 $$
 
-Consider a player moving upward from the origin at up to 7.5 tiles/s. A shot travels horizontally at 10 tiles/s, crosses the origin at 100 ms and has a half-width of 0.25 tiles. It can touch the player's vertical line from 75 to 125 ms.
+At 59 ms in Figure 1 one shot was 0.5822 tiles left and 0.4885 tiles down. Its half-width was 0.5, leaving just 0.0822 tiles at that instant. Checking only the endpoints can miss a crossing in between. [Phillips and Likhachev (2011)](https://www.cs.cmu.edu/~maxim/files/sipp_icra11.pdf) store the time intervals during which a location is clear. Here we check the relative motion of the player and shot directly.
 
-![Displacement against time. The full-speed tap clears the danger rectangle before 75 ms. Quarter speed crosses it. Both finish at 0.375 tiles.](timing.svg)
+### A crossing we can reproduce
 
-A 50 ms full-speed tap and 200 ms at quarter speed both move 0.375 tiles. At 100 ms the tap has cleared the shot, while the slower player has moved only 0.1875 tiles. These are constructed controls. The distinction echoes two ideas in prior work. Safe Interval Path Planning [\[2\]](https://www.cs.cmu.edu/~maxim/files/sipp_icra11.pdf) asks when a location is free. Talakat [\[3\]](https://arxiv.org/abs/1806.04718) separates planning ability from execution precision in bullet-hell games.
+The player starts at the origin and moves along positive $y$ at up to 7.5 tiles/s. Two shots move horizontally at 10 tiles/s, crossing the player's column at $y=0$ and $y=0.75$. A half-width of 0.25 gives each a contact window of 25 ms on either side of its crossing time. The second shot crosses at 250 ms. We move only the first.
 
-## 3. How ComplexAD searches
+![Time in milliseconds against displacement in tiles. In A the quarter-speed line crosses the first contact window. In B it clears the window, then continuing at full speed crosses the second.](paper/crossing.png)
 
-1. **Try the player's input.** If the [input checks](../src/features/movement/complexad/ComplexADCore.cpp#L4341-L4423) pass, keep it. Otherwise consider standing still, 16 compass headings at full and half speed, and directions suggested by the scene. [Preset B](../src/features/movement/complexad/ComplexADTrials.h) adds eight quarter-speed openings.
-2. **Search four legs.** The [usual split](../src/features/movement/complexad/ComplexADCore.cpp#L2974-L2988) is 10%, 20%, 30% and 40% of the horizon. Rank moving openings by continuing straight at full speed after the first leg. [Beam search](../src/features/movement/complexad/ComplexADCore.cpp#L4843-L4990) [\[4\]](https://m.aaai.org/Papers/ICAPS/2005/ICAPS05-010.pdf) retains up to 16 prefixes and tries turns. This pruning can discard a useful sidestep if it only works with an immediate turn.
-3. **Check the exit.** For leading routes, [simulate continuations](../src/features/movement/complexad/ComplexADCore.cpp#L1643-L1681) for up to 1.2 additional seconds. Candidates include stopping, a supplied path and up to eight headings. The cheapest tested continuation contributes to the score.
+*Figure 2. Position against time.* The horizontal axis is elapsed time in ms. The vertical axis is displacement in tiles. Touching a shaded rectangle means contact. The orange path branches from the dashed one at 200 ms.
 
-Jung, Estornell and Everett [\[5\]](https://proceedings.mlr.press/v283/jung25a.html) require a backup route to a safe set from **every** nominal state. Their solver nests two searches based on model predictive path integral control (MPPI) [\[6\]](https://arxiv.org/abs/1509.01149). Our endpoint check is weaker. A route can score well and still pass through a state with no escape.
+| Command | Position at 200 ms | A, first shot at 100 ms | B, first shot at 175 ms |
+| --- | ---: | ---: | ---: |
+| Stay still | 0 | 1 contact | 1 contact |
+| Full speed for 50 ms, then stop | 0.375 | 0 | 0 |
+| Quarter speed for 200 ms, then stop | 0.375 | 1 | 0 |
+| Quarter speed for 200 ms, then full speed | 0.375 | 2 | 1 |
 
-## 4. An offline pilot
+In A the slow step has covered just 0.1875 tiles at 100 ms. The tap has already cleared the shot. In B the slow step clears it too. Accelerating at 200 ms then puts the player directly in the second shot. Stopping avoids both.
 
-An earlier experimental build (14a) ran preset B on 316 selected, sometimes overlapping snapshots. An optional pass tried alternate turns, speeds and stops on routes it could rescore exactly. Replacements had to lower cost without increasing predicted contacts or advancing the first contact. We varied the cap on completed proposals per start without a clock deadline. Unlike ARA* [\[7\]](https://proceedings.neurips.cc/paper/2003/hash/ee8fe9093fbbb687bef15a38facc44d2-Abstract.html), this search has no bound on how far its answer is from optimal.
+The [eight cases](../examples/two_shots.cpp) run through `Core::Evaluate` with fixed commands. The tap uses a two-step override. The test establishes which routes work. Whether the planner finds them is a separate question.
 
-| Cap | Proposals tried in total | Lower score | Changed command | Fewer contacts | Total predicted contacts |
+## 3. Which openings survive the search?
+
+The [input check](../src/features/movement/complexad/ComplexADCore.cpp#L4341-L4423) can leave the player in control. Otherwise one branch of the solver builds routes in four legs. At a two-second horizon the usual legs last 200, 400, 600 and 800 ms.
+
+- **Openings.** Try waiting and 16 headings at full and half speed. Input, the previous route and nearby hazards can suggest other moves. Preset B offers eight quarter-speed openings. The solver [caps the list and removes near-duplicates](../src/features/movement/complexad/ComplexADCore.cpp#L4712-L4804).
+- **Later legs.** Try waiting and eight full-speed headings. If the previous command moved, also try repeating it, following its heading at full or half speed, and rotating the full-speed heading by ±22.5°. Presets can add options.
+
+**Algorithm 1. [Four-leg beam search](../src/features/movement/complexad/ComplexADCore.cpp#L4843-L4990), uninterrupted case.** The beam holds up to `w` partial routes. The routine returns a candidate for the outer solver.
+
+```text
+P ← empty list
+for each opening a
+    p ← extend(initial state, a, leg 1)
+    r ← continue p straight at full speed, or wait if a is zero
+    append p to P with ranking key cost(r)
+end for
+B ← select openings(P, w)
+
+for i in 2, 3, 4
+    Q ← empty list
+    for each prefix p in B
+        for each move a available after p
+            append extend(p, a, leg i) to Q
+        end for
+    end for
+    sort Q by accumulated cost
+    if i < 4
+        B ← keep diverse prefixes(Q, w)
+    end if
+end for
+
+F ← first min(size(Q), max(8, 2w)) routes of Q
+for each p in F
+    score(p) ← cost(p) + exit cost(p)
+end for
+return a route in F with lowest score
+```
+
+The first ranking uses a coarse simulation to the horizon but keeps only the first leg. A qualifying escape toward open space can replace the last survivor. At intermediate depths at most six survivors can share an opening.
+
+In Figure 2B the solver judges the slow step by the **orange continuation**. The stop can compete only if the opening survives. A poor score for continuing straight can eliminate the move that made stopping possible.
+
+Among the beam candidates, only the finalists receive the [exit check](../src/features/movement/complexad/ComplexADCore.cpp#L1643-L1681). It tries waiting and, if needed, up to eight headings for up to 1.2 more seconds. Contacts on the least threatening continuation tested count against the route. [Jung, Estornell and Everett (2025, Eq. 1c)](https://proceedings.mlr.press/v283/jung25a.html) require a way to reach a safe set from every nominal state. A single endpoint check can miss an earlier stretch where escape was impossible.
+
+The outer solver can also compare fixed routes, the previous plan and grid paths. These have their own exit checks. A deadline can interrupt exploration. The [final command](../src/features/movement/complexad/ComplexADCore.cpp#L4425-L4445) can average the first steps of a grid path, and floor escape rules can adjust it again.
+
+## 4. What a second pass changed
+
+An earlier experimental build, 14a, ran preset B on 223 snapshots from incident windows and 93 from one Moonlight Village sequence. Some observations overlapped. We reset internal memory before each start and retained the recorded input and previous plan. The comparison used one search core without a clock deadline.
+
+After baseline selection, a second pass tried stops, speeds, headings and earlier first turns. It could vary all four legs. To qualify, a route had to reproduce its score, contact count, first contact time and minimum clearance exactly on resimulation. Each accepted change had to reduce cost by more than 0.001 without adding contacts or moving the first one earlier. The [methods](pilot/README.md) detail the other safeguards.
+
+| Cap per start | Total proposals | Lower cost | New command | Fewer contacts | Total contacts |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | 0 | 0 | 0 | 0 | 85 |
 | 8 | 760 | 4 | 3 | 2 | 83 |
@@ -55,32 +120,33 @@ An earlier experimental build (14a) ran preset B on 316 selected, sometimes over
 | 512 | 11,100 | 28 | 9 | 2 | 83 |
 | 4,096 | 11,100 | 28 | 9 | 2 | 83 |
 
-The middle three columns count starts relative to the baseline. A command changed when the squared difference between output vectors exceeded $10^{-6}$. At cap 128, **19 of 28 score improvements left the first move unchanged**. Both contact reductions appeared by cap 8. Case 107 went from two contacts to one, and case 154 from one to zero. No start used more than 149 proposals.
+The middle three columns count starts relative to the baseline. A new command means the squared distance between the returned vectors exceeded $10^{-6}$. At cap 128 the pass accepted 41 replacements across 28 starts. A route could improve several times.
 
-## 5. Which contacts could extra search affect?
+| Outcome at cap 128 | Starts | Example |
+| --- | ---: | --- |
+| No accepted improvement | 67 | |
+| Lower cost, same command | 19 | Case 101 fell from 1329.15 to 1326.51 with one contact either way. |
+| Different command, already clear | 7 | Case 180 forecast zero contacts with either move. |
+| Different command, fewer contacts | 2 | Case 107 went from two to one. Case 154 went from one to zero. |
 
-Of 61 starts with predicted contacts, only 15 reached refinement. The planner flagged 29 of the other 46 as having limited data. The remaining 17 returned no plan in the fixed four-leg form the pass required. Of the 95 starts rescored, 80 already had zero predicted contacts.
+Both contact reductions appeared within eight proposals. Increasing the cap from 128 to 4,096 added just 24 completed evaluations across the whole sample.
 
-Let $E$ be the rescored starts and $H_i(b)$ the predicted contacts at start $i$ with cap $b$. The pass leaves every start outside $E$ unchanged. For this sample, even perfect refinement on $E$ would leave
+## 5. Which contacts could refinement reach?
 
-$$
-\sum_i H_i(b)\ \geq\ \sum_{i\notin E}H_i(0)=66\quad\text{of the original 85 contacts.}
-$$
+The 61 starts with predicted contacts accounted for 85 contacts. Only 15 reached refinement. Of the other 46, 29 had limited observations and 17 more lacked a plan in the required form. Meanwhile, 80 of the 95 eligible starts were already clear.
 
-That floor comes from the eligibility rules. It says nothing about whether the player could have avoided those shots. The pilot measured forecasts on fixed snapshots, with no subsequent player movement or enemy response. It cannot establish a survival benefit.
+The 15 eligible starts with contacts went from 19 contacts to 17. That accounts for the entire change from **85 = 66 + 19** to **83 = 66 + 17**. The other 66 stayed fixed because the pass never reached them. Their physical avoidability remains unknown.
 
-**Next experiment.** Give two planners the same number of evaluations. Have one refine the current winner and the other reserve a trial for each distinct opening move before pruning. Execute the commands against the same moving hazards and count completed crossings without contact.
+### What to test next
 
-### Check the result
+Spend one extra evaluation per opening before pruning. Score each opening twice, once with the straight continuation and once with a stop. Keep the better score. Ordinary beam search [discards a losing prefix permanently](https://cdn.aaai.org/ICAPS/2005/ICAPS05-010.pdf). To test whether that mattered in Figure 2B, save the slow step’s rank. If it loses its place, force it through and check whether the solver finds the stop.
 
-Run `python docs/pilot/audit.py` to recompute the table and bound from [anonymized decisions](pilot/decisions.csv). The [methods](pilot/README.md) describe sampling and exclusions. The current public planner is version 1.5.0. Its [crossing example](../examples/crossing.cpp) checks one shot against eight presets. Replaying the earlier experiment would also require the original trajectories and experimental build.
+Hold total search time fixed and report deadline misses. Vary how long a command must be held separately. In [*Talakat*](https://doi.org/10.1145/3205455.3205470), Khalifa and colleagues forced the agent to repeat actions to model limited dexterity and separately varied its thinking time. A 200 ms hold rules out the 50 ms tap before search even starts.
 
-## References
+### What the evidence supports
 
-1. S. Boyd. [Model Predictive Control](https://web.stanford.edu/class/ee364b/lectures/mpc_slides.pdf#page=11). Stanford EE364b, MPC lecture.
-2. M. Phillips and M. Likhachev. [SIPP: Safe Interval Path Planning for Dynamic Environments](https://www.cs.cmu.edu/~maxim/files/sipp_icra11.pdf). ICRA, 2011.
-3. A. Khalifa, S. Lee, A. Nealen and J. Togelius. [Talakat: Bullet Hell Generation through Constrained Map-Elites](https://arxiv.org/abs/1806.04718). 2018.
-4. R. Zhou and E. A. Hansen. [Beam-Stack Search: Integrating Backtracking with Beam Search](https://m.aaai.org/Papers/ICAPS/2005/ICAPS05-010.pdf). ICAPS, 2005.
-5. L. Jung, A. Estornell and M. Everett. [Contingency Constrained Planning with MPPI within MPPI](https://proceedings.mlr.press/v283/jung25a.html). L4DC, 2025, §2, Eq. 1.
-6. G. Williams, A. Aldrich and E. Theodorou. [Model Predictive Path Integral Control using Covariance Variable Importance Sampling](https://arxiv.org/abs/1509.01149). 2015.
-7. M. Likhachev, G. J. Gordon and S. Thrun. [ARA\*: Anytime A\* with Provable Bounds on Sub-Optimality](https://proceedings.neurips.cc/paper/2003/hash/ee8fe9093fbbb687bef15a38facc44d2-Abstract.html). NeurIPS, 2003.
+The pilot interpolated forecasts saved at 0, 100, 250 and 500 ms, then extended the last observed segment. An apparent gap can close when the forecast changes. The pilot measured decisions on fixed inputs. It cannot establish a survival benefit.
+
+Run `python docs/pilot/audit.py` to check the arithmetic against the [2,212 saved decisions](pilot/decisions.csv). The [public C++ example](../examples/two_shots.cpp) runs against the later 1.5.0 snapshot. Recreating the 14a search would require the original private recordings and harness.
+
+[Full bibliography](paper/references.bib) · [Rebuild the paper](paper/README.md)

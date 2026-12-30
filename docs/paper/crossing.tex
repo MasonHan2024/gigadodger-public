@@ -1,0 +1,36 @@
+% Exact geometry for the fixed controls in examples/two_shots.cpp.
+\begin{center}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\sffamily\footnotesize]
+\foreach \offset/\arrival/\tag in {0/100/A,229/175/B}{
+  \begin{scope}[shift={(\offset,0)}]
+  \node[anchor=west,font=\sffamily\bfseries\small,text=navy,inner sep=0] at (0,127) {\tag\quad First shot at \arrival\,ms};
+  \begin{scope}[shift={(27,20)},x=.56pt,y=95pt]
+    \fill[paper] (0,0) rectangle (300,1.05);
+    \fill[salmon] (\arrival-25,0) rectangle (\arrival+25,.25);
+    \fill[salmon] (225,.5) rectangle (275,1);
+    \foreach \y/\lab in {0/0,.25/.25,.5/.50,.75/.75,1/1}{
+      \draw[rule,thin](0,\y)--(300,\y);
+      \node[left=1pt,inner sep=1pt,text=muted] at (0,\y) {\lab};}
+    \foreach \x in {0,100,200,300}{
+      \draw[rule,thin] (\x,0)--(\x,1.05);
+      \node[below=2pt,inner sep=1pt,text=muted] at (\x,0) {\x};}
+    \draw[navy,thin] (0,1.05)--(0,0)--(300,0);
+    \draw[bluepath,line width=1.45pt] (0,0)--(50,.375)--(300,.375);
+    \draw[orange,line width=1.55pt] (200,.375)--(284,1.005);
+    \draw[teal,line width=1.7pt,dash pattern=on 4pt off 2pt] (0,0)--(200,.375)--(300,.375);
+    \fill[teal] (200,.375) circle[radius=2pt];
+    \node[text=navy] at (250,.88) {2};
+    \node[text=navy] at (\arrival,.098) {1};
+  \end{scope}
+  \end{scope}
+}
+\draw[bluepath,line width=1.45pt](0,-6)--(16,-6);
+\node[right,text=navy] at (17,-6){Tap, then stop};
+\draw[teal,line width=1.7pt,dashed](100,-6)--(116,-6);
+\node[right,text=navy] at (117,-6){Quarter, then stop};
+\draw[orange,line width=1.55pt](221,-6)--(237,-6);
+\node[right,text=navy] at (238,-6){Full speed after 200 ms};
+\fill[salmon](360,-10) rectangle (372,-2);
+\node[right,text=navy] at (373,-6){Contact};
+\end{tikzpicture}
+\end{center}

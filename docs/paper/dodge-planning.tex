@@ -1,0 +1,222 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=.9in,headheight=14pt,headsep=13pt,footskip=26pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype,booktabs,graphicx,xcolor,tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[round,authoryear]{natbib}
+\usepackage{algorithm,algpseudocode}
+\definecolor{navy}{HTML}{152943}
+\definecolor{teal}{HTML}{00695D}
+\definecolor{teallight}{HTML}{74F4CD}
+\definecolor{apricot}{HTML}{FFAC66}
+\definecolor{paper}{HTML}{F1F6F8}
+\definecolor{muted}{HTML}{465D70}
+\definecolor{rule}{HTML}{CDDCE5}
+\definecolor{salmon}{HTML}{F7CEC3}
+\definecolor{bluepath}{HTML}{2456A5}
+\definecolor{orange}{HTML}{B74A0A}
+\usepackage[colorlinks,linkcolor=teal,citecolor=teal,urlcolor=teal,
+  pdftitle={When does extra search change a dodge?},
+  pdfauthor={GigaDodger project}]{hyperref}
+\pagestyle{myheadings}
+\markright{\normalfont\small\sffamily\color{muted}GigaDodger\quad / \quad Movement planning}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\intextsep}{9pt}
+\setlength{\emergencystretch}{1em}
+\raggedbottom
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-9pt}{4pt}{\Large\bfseries\color{navy}}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-6pt}{2pt}{\large\bfseries\color{navy}}}
+\makeatother
+\setcounter{secnumdepth}{1}
+\newcommand{\captiontext}[2]{\par{\small\color{muted}\textbf{\color{navy}#1}\enspace #2\par}}
+\newcommand{\filelink}[2]{\href{https://github.com/MasonHan2024/gigadodger-public/blob/main/#1}{#2}}
+\algrenewcommand\algorithmicrequire{\textbf{Input}}
+\algrenewcommand\algorithmicensure{\textbf{Output}}
+\algrenewcommand\alglinenumber[1]{\scriptsize\color{muted}#1}
+\algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize\itshape\color{muted}#1}}
+\begin{document}
+\thispagestyle{empty}
+{\small\sffamily\bfseries\color{teal}GIGADODGER\quad / \quad TECHNICAL NOTE\hfill 30 DECEMBER 2026\par}
+\vspace{4pt}
+{\fontsize{24}{27}\selectfont\bfseries\color{navy}When does extra search change a dodge?\par}
+\vspace{3pt}
+The first command in Figure~1 was to stand still. Just 59 ms later the planner chose to move down and right. By 258 ms it was steering left. How much time should a planner spend improving a turn that the player may never take? We replayed 316 starting states. An extra search pass found cheaper routes in 28 cases, changed the opening command in nine and reduced predicted contacts in two.
+
+\section{The decision at each update}
+In \emph{Realm of the Mad God}, a player steers between projectiles while trying to stay in range of a target or keep up with a group. Let \(s\) be one observation of the floor, hazard forecasts and player input.
+For the next \(H\) steps, choose a sequence \(U=(u_0,\ldots,u_{H-1})\) of two-dimensional velocity commands.
+The direction of \(u_k\) gives the heading and its length gives the fraction of full speed.
+\begin{equation}
+\begin{aligned}
+\underset{U}{\operatorname{minimize}}\quad
+  & J_s(U)=C_{\rm hazard}(U)+C_{\rm steering}(U)+V_s(x_H)\\
+\text{subject to}\quad
+  & x_0=x_{\rm obs},\qquad x_{k+1}=F_s(x_k,u_k,k),\qquad \lVert u_k\rVert_2\le 1 .
+\end{aligned}
+\end{equation}
+The state \(x_k\) includes position \(p_k\), movement restrictions and the shots already counted as hits.
+On open ground, \(p_{k+1}=p_k+v\Delta t\,u_k\), with \(v\) in tiles per second and \(\Delta t=25\) ms.
+Walls, conveyors and changes in terrain speed enter through \(F_s\). The default horizon is 1.2 seconds, with a maximum of two seconds.
+
+Equation (1) groups the terms in the code. A route pays for damage, enemy proximity and unsafe floor, as well as turns and departures from the intended course. The last term prices the danger of leaving the endpoint.
+The planner samples a finite set of routes. It can replace the remainder of a route at the next observation, the receding-horizon principle described by \citet{mayne}.
+
+\input{recording.tex}
+\captiontext{Figure 1. The Forgotten King's patience phase in the Shatters.}{A shows 42 nearby shots on an 11-by-11 tile grid. Arrows give their forecast displacement over 100 ms. B enlarges the dashed square and connects 17 recorded player positions. Times are in milliseconds. The initial observation was incomplete. The planner evaluated 446 segments.}
+
+\newpage
+\section{A tap and a slow step}
+A short tap and a slow step can cover the same distance. Whether they dodge the same shot depends on when the shot crosses. For an ordinary projectile with center \(q_j(t)\) and effective half-width \(h_j\), the planner checks for overlap along the motion between samples. With linear motion over the active part \(I_j\) of a step, the contact test is
+\begin{equation}
+\min_{t\in I_j}\lVert p(t)-q_j(t)\rVert_\infty\le h_j .
+\end{equation}
+At 59 ms in Figure~1 one shot was 0.5822 tiles left and 0.4885 tiles down, with \(h_j=0.5\). Its clearance then was \(0.0822\) tiles. Checking only the endpoints can miss a crossing in between. \citet{phillips} store the time intervals during which a location is clear. Here we check the relative motion of the player and shot directly.
+
+\subsection{A crossing we can reproduce}
+Place the player at \(x=y=0\) and allow movement along positive \(y\) at up to 7.5 tiles/s.
+Two shots move horizontally at 10 tiles/s. They cross \(x=0\) on rows \(y=0\) and \(y=0.75\). Each has half-width 0.25, so each occupies the player's column for 25 ms on either side of its crossing time.
+The second shot crosses at 250 ms in both trials. We move only the first shot.
+
+\input{crossing.tex}
+\captiontext{Figure 2. Position against time.}{The horizontal axis is elapsed time in ms. The vertical axis is displacement in tiles. A path that touches a shaded rectangle meets that shot. The orange line branches from the dashed path at 200 ms. The blue and dashed paths coincide after that point if the player stops.}
+
+\begin{center}
+\small
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{Predicted contacts}\\
+\cmidrule(l){3-4}
+Command & \(y\) at 200 ms & A \enspace(100 ms) & B \enspace(175 ms)\\
+\midrule
+Stay still & 0 & 1 & 1\\
+Full speed for 50 ms, then stop & 0.375 & 0 & 0\\
+Quarter speed for 200 ms, then stop & 0.375 & 1 & 0\\
+Quarter speed for 200 ms, then full speed & 0.375 & 2 & 1\\
+\bottomrule
+\end{tabular*}
+\end{center}
+In A the slow step has covered just 0.1875 tiles at 100 ms. The tap has already cleared the first shot. In B the slow step clears it too. Now the important choice is what to do \emph{next}. Accelerating at 200 ms puts the player directly in the second shot at 250 ms. Stopping avoids both.
+
+We evaluated all eight combinations with \filelink{examples/two_shots.cpp}{\textsf{Core::Evaluate}}. The 50 ms tap uses a two-step override. The example tests fixed commands. Whether the planner would find them is a separate question.
+
+\newpage
+\section{Which openings survive the search?}
+The public planner, ComplexAD, first checks whether the player can keep steering. If the input passes its threat and movement checks, the solver can return early. Otherwise one branch of the solver builds a route in four legs, each with a constant command. At a two-second horizon the usual legs last 200, 400, 600 and 800 ms. The beam is the small set of partial routes carried forward from one leg to the next.
+
+\textbf{Openings.} The solver tries waiting and 16 headings at full and half speed. It can seed other moves from the input, previous route or nearby hazards. Preset B offers eight quarter-speed openings. The solver caps the list and removes near-duplicates to get \(A\).
+
+\textbf{Later moves.} Each prefix \(p\) gets a smaller set \(L(p)\). Start with waiting and eight full-speed headings. If the last command moved, also try repeating it, following its heading at full or half speed, and rotating the full-speed heading by \(\pm 22.5^\circ\). Remove duplicates and include any additional preset moves.
+
+\begin{algorithm}[H]
+\caption{Four-leg beam search in ComplexAD (uninterrupted case)}
+\label{alg:beam}
+\begin{algorithmic}[1]
+\setlength{\itemsep}{.55pt}
+\Require Initial state \(x_0\), opening commands \(A\), beam width \(w\), leg durations \(d_1,\ldots,d_4\)
+\Ensure One complete route for the outer solver to compare
+\State \(P\gets [\,]\)
+\For{each \(a\in A\)}
+    \State \(p\gets\Call{Extend}{x_0,a,d_1}\) \Comment{Simulate the first leg}
+    \State \(r\gets\Call{StraightRollout}{p,a,d_2,d_3,d_4}\)\label{ln:roll} \Comment{Full speed if moving, else wait}
+    \State Append \(p\) to \(P\) with ranking key \(C(r)\) \Comment{Keep only the prefix}
+\EndFor
+\State \(B\gets\Call{SelectOpenings}{P,w}\)\label{ln:select}
+\For{\(i=2,3,4\)}
+    \State \(Q\gets [\,]\)
+    \For{each \(p\in B\)}
+        \For{each \(a\in L(p)\)}
+            \State Append \(\Call{Extend}{p,a,d_i}\) to \(Q\)
+        \EndFor
+    \EndFor
+    \State Sort \(Q\) by accumulated cost \(C\), lowest first
+    \If{\(i<4\)}
+        \State \(B\gets\Call{KeepDiverse}{Q,w}\)\label{ln:diverse}
+    \EndIf
+\EndFor
+\State \(F\gets\) first \(\min(|Q|,\max(8,2w))\) routes of \(Q\)\label{ln:finalists}
+\For{each \(p\in F\)}
+    \State \(J(p)\gets C(p)+\Call{ExitCost}{p}\)
+\EndFor
+\State \Return a route in \(F\) with smallest \(J\)
+\end{algorithmic}
+\end{algorithm}
+
+Here \(C\) excludes the exit check. Line~\ref{ln:roll} continues a moving opening at \emph{full speed} on its heading, using coarser simulation. A stop stays stopped. Line~\ref{ln:select} keeps up to \(w\) prefixes by that score. A qualifying escape toward open space can replace the last one. Line~\ref{ln:diverse} allows at most six survivors with the same opening.
+
+In Figure~2B, line~\ref{ln:roll} judges the slow opening by the orange continuation. The safe stop can compete only if that opening survives. A poor score for continuing straight can therefore eliminate the turn or stop that made a short step worthwhile.
+
+\newpage
+\section{What a second pass changed}
+Only the beam finalists on line~\ref{ln:finalists} get the exit check. It tests standing still and, if needed, up to eight headings for as much as 1.2 seconds beyond the endpoint. The least additional threat found contributes to the score. Contacts on that continuation count against the route.
+
+This check answers a narrower question than the contingency constraint in \citet[Eq.~1c]{jung}. They require a path to a safe set from every nominal state. Our test can accept a route through a narrow passage where turning back would be impossible, provided there is room to move at the far end.
+
+The outer solver can compare the beam winner with fixed routes, the previous plan and grid paths. Those candidates get their own exit checks. A deadline can interrupt the search. For paths that turn within a leg, the output can average the first few steps. Floor escape rules can change the command again.
+
+\subsection{A paired replay on 316 starting states}
+An earlier experimental build, 14a, ran preset B on 223 snapshots from incident windows and 93 from one Moonlight Village sequence. For each start we reset internal search memory, retained the recorded input and previous plan, and ran on one search core without a time limit. Some observations overlapped.
+
+We ran each start once without refinement. To qualify for the extra pass, a four-leg route had to reproduce its cost, contact count, first contact time and minimum clearance exactly on resimulation. The pass varied all four legs, trying stops, speeds, headings and earlier first turns in a fixed order. Each run capped the number of completed proposals per start.
+
+Each replacement had to lower the score by more than 0.001 without adding a contact or bringing the first contact forward. Separate checks guarded floor, enemy and other costs. We counted a change of command if the squared distance between the two output vectors exceeded \(10^{-6}\).
+
+\begin{center}
+\captiontext{Table 1. Refinement budgets.}{Proposals and final contacts are totals across all starts. The three middle columns count starts that differ from the unrefined result.}
+\smallskip
+\small
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrr@{}}
+\toprule
+Cap & Proposals & Lower cost & New command & Fewer contacts & Final contacts\\
+\midrule
+0 & 0 & 0 & 0 & 0 & 85\\
+8 & 760 & 4 & 3 & 2 & 83\\
+24 & 2,280 & 12 & 3 & 2 & 83\\
+72 & 6,840 & 17 & 6 & 2 & 83\\
+128 & 11,076 & 28 & 9 & 2 & 83\\
+512 & 11,100 & 28 & 9 & 2 & 83\\
+4,096 & 11,100 & 28 & 9 & 2 & 83\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\subsection{Where the 28 improvements went}
+At a cap of 128 the pass considered 95 starts. It found no improvement in 67. In the other 28 it accepted 41 replacements because it could improve the same route more than once.
+
+Of those 28 starts, 19 kept the opening command. In case 101 the cost fell from 1329.15 to 1326.51, with one contact either way. Seven more, including case 180, changed the opening but already had zero contacts.
+
+That leaves two starts. Case 107 went from two predicted contacts to one. Case 154 went from one to zero. Both improvements appeared within the first eight proposals. Increasing the cap from 128 to 4,096 added just 24 more completed evaluations across the entire sample. No start tried more than 149.
+
+\newpage
+\section{Which contacts could refinement reach?}
+A route can meet more than one shot. The 61 starts with predicted contacts accounted for 85 contacts in total. Only 15 of those starts reached refinement. The recorder marked 29 of the others as limited. The remaining 17 lacked a plan in the fixed form the pass required. Meanwhile, 80 of the 95 eligible starts were already clear.
+
+The 15 eligible starts with contacts accounted for 19 of the 85. Refinement brought that number down to 17. The other 66 contacts stayed fixed. If \(E\) is the set of eligible starts and \(H_i(b)\) counts contacts for start \(i\) at budget \(b\), then
+\begin{equation}
+\sum_i H_i(b) =
+\sum_{i\notin E}H_i(0)+\sum_{i\in E}H_i(b)=
+\begin{cases}66+19=85 & \text{if } b=0,\\66+17=83 & \text{if } b=128.\end{cases}
+\end{equation}
+Even a perfect second pass on these inputs would leave 66 of the original 85 contacts. Calling those 66 unavoidable would confuse a restriction of the experiment with a property of the fight.
+
+\subsection{A different use for the next evaluation}
+We propose spending one extra evaluation per opening \emph{before} pruning. Score each opening twice, once with the current straight continuation and once with a stop. Rank by the better of the two. Ordinary beam search discards a prefix permanently once it loses its place \citep{zhou}. Testing a stop early gives a short move a chance to survive that cut.
+
+For a fair test, fix the total search time and count missed deadlines. Also vary how long the controller must hold a command. In \emph{Talakat}, \citet{khalifa} forced the agent to repeat actions to model limited dexterity and separately varied its thinking time. A 200 ms hold rules out the 50 ms tap before search even starts.
+
+To find out whether pruning cost us a dodge, record the rank of the slow step just before the cut in Figure~2B. If it falls outside the beam, force that prefix through and check whether the search finds the stop. The pilot saved final decisions, so we cannot recover those discarded openings from its table.
+
+\subsection{What the replay can establish}
+The pilot interpolated shot forecasts saved at 0, 100, 250 and 500 ms and extended the last observed segment. A longer simulated route can therefore look clear on a forecast that later proves wrong. These paired decisions cannot tell us how often a player would take damage over a whole fight.
+
+The \filelink{docs/pilot/README.md}{decision table and audit script} reproduce the counts from the saved outputs. The public planner is a later version. It runs the \filelink{examples/two_shots.cpp}{two-shot example} directly. The original replay harness and full recordings are private.
+
+\renewcommand{\bibfont}{\small}
+\setlength{\bibsep}{3pt}
+\bibliographystyle{abbrvnat}
+\bibliography{references}
+\end{document}
