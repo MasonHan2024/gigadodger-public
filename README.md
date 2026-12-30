@@ -4,7 +4,7 @@ GigaDodger plans short routes through moving hazards. It also models the decisio
 
 **[Failure Analysis of a Real-Time Projectile-Avoidance Planner](output/pdf/failure-analysis.pdf)**
 
-In 800 recorded health declines, 101 plans predicted a hit at the last observation showing the previous health value. Half a second earlier, 229 did. [The paired results and analysis](docs/failure-analysis/) show why choosing a different observation changes the diagnosis.
+In 800 recorded health declines, the number of plans predicting a hit fell from 229 to 101 over the half-second before the last observation showing the previous health value. The paper traces those changes through individual dodges and compares controllers in 1,050 simulated scenes. The [data and analysis](docs/failure-analysis/) include paired outcomes and a [breakdown of recorded clips by map](docs/failure-analysis/maps.tsv).
 
 **Technical note · [When does extra search change a dodge?](docs/dodge-planning.md)**
 
