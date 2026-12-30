@@ -1,0 +1,226 @@
+{
+  "incidents": {
+    "counts": {
+      "all": {
+        "zero": 1541,
+        "positive": 253,
+        "unknown": 315
+      },
+      "day19": {
+        "zero": 324,
+        "positive": 88,
+        "unknown": 47
+      },
+      "burst": {
+        "zero": 823,
+        "positive": 103,
+        "unknown": 153
+      },
+      "no_age_warning": {
+        "zero": 1329,
+        "positive": 202,
+        "unknown": 259
+      },
+      "fresh": {
+        "zero": 1329,
+        "positive": 202,
+        "unknown": 253
+      },
+      "no_input": {
+        "zero": 450,
+        "positive": 29,
+        "unknown": 124
+      },
+      "limited_match": {
+        "zero": 1,
+        "unknown": 260
+      },
+      "large": {
+        "zero": 1010,
+        "positive": 164,
+        "unknown": 193
+      },
+      "limited_window": {
+        "zero": 220,
+        "unknown": 264,
+        "positive": 31
+      },
+      "cluster": {
+        "zero": 382,
+        "positive": 84,
+        "unknown": 84
+      },
+      "decision5_in_window": {
+        "zero": 599,
+        "positive": 184,
+        "unknown": 140
+      },
+      "typed": {
+        "zero": 1465,
+        "positive": 246
+      },
+      "day20": {
+        "zero": 531,
+        "unknown": 49,
+        "positive": 97
+      },
+      "no_match": {
+        "unknown": 6
+      },
+      "day21": {
+        "zero": 267,
+        "positive": 23,
+        "unknown": 49
+      },
+      "day22": {
+        "zero": 15,
+        "unknown": 22,
+        "positive": 1
+      },
+      "day23": {
+        "zero": 333,
+        "unknown": 112,
+        "positive": 38
+      },
+      "day24": {
+        "unknown": 36,
+        "zero": 71,
+        "positive": 6
+      }
+    },
+    "matched_archives": 2109,
+    "age_ms": [
+      85,
+      386
+    ],
+    "margin_n": 1438,
+    "margin_median": 0.307608,
+    "below_tenth": 334,
+    "pairs": {
+      "125": {
+        "00": 1208,
+        "10": 96,
+        "11": 153,
+        "01": 58
+      },
+      "250": {
+        "10": 85,
+        "00": 695,
+        "11": 63,
+        "01": 48
+      },
+      "500": {
+        "10": 174,
+        "00": 537,
+        "01": 45,
+        "11": 58
+      }
+    },
+    "common": {
+      "0011": 34,
+      "0001": 114,
+      "0110": 9,
+      "1110": 15,
+      "0000": 483,
+      "1001": 11,
+      "1000": 20,
+      "0010": 21,
+      "0100": 15,
+      "1101": 6,
+      "1111": 35,
+      "0111": 15,
+      "1011": 6,
+      "1100": 8,
+      "0101": 8
+    },
+    "forecast_time": {
+      "zero_by_ref": 147,
+      "positive_by_ref": 53,
+      "zero_later": 24,
+      "positive_later": 5
+    }
+  },
+  "session": {
+    "duration_ms": 1893992,
+    "flags": {
+      "limited": 2311,
+      "primary_cap": 464,
+      "limited_and_cap": 464,
+      "only_other_limits": 1847,
+      "enemy_cap": 515,
+      "overflow": 0,
+      "budgetLimited": 0,
+      "stale": 1
+    },
+    "trials": {
+      "0": 18539,
+      "4": 7366,
+      "5": 5133
+    },
+    "snapshots": {
+      "all": {
+        "n": 31038,
+        "p50": 0.6524,
+        "p95": 4.0266,
+        "p99": 6.8488,
+        "peak": 27.9783,
+        "over_frame": 5,
+        "over_16_7": 5
+      },
+      "0": {
+        "n": 15799,
+        "p50": 0.0144,
+        "p95": 0.9217,
+        "p99": 1.769,
+        "peak": 9.5889,
+        "over_frame": 0,
+        "over_16_7": 0
+      },
+      "1-99": {
+        "n": 9631,
+        "p50": 1.2698,
+        "p95": 3.3543,
+        "p99": 4.3442,
+        "peak": 27.9783,
+        "over_frame": 1,
+        "over_16_7": 1
+      },
+      "nonempty": {
+        "n": 15239,
+        "p50": 1.8165,
+        "p95": 5.1445,
+        "p99": 8.5001,
+        "peak": 27.9783,
+        "over_frame": 5,
+        "over_16_7": 5
+      },
+      "100-399": {
+        "n": 4279,
+        "p50": 2.4771,
+        "p95": 5.9165,
+        "p99": 10.6943,
+        "peak": 24.7543,
+        "over_frame": 4,
+        "over_16_7": 4
+      },
+      "400+": {
+        "n": 1329,
+        "p50": 3.8336,
+        "p95": 8.5473,
+        "p99": 10.8755,
+        "peak": 15.4552,
+        "over_frame": 0,
+        "over_16_7": 0
+      }
+    },
+    "updates": {
+      "n": 105851,
+      "p50": 0.5966,
+      "p95": 3.6835001,
+      "p99": 6.1332998,
+      "peak": 27.9814,
+      "over_frame": 14,
+      "over_16_7": 14
+    }
+  }
+}

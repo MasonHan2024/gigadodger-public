@@ -1,6 +1,7 @@
 // Fixed-route experiment in section 2 of the planning note.
 // Coordinates use positive y in the direction of the player's movement.
 #include "ComplexADCore.h"
+#include "ComplexADTrials.h"
 #include "features/movement/sensors/TileOccupancy.h"
 
 #include <cmath>
@@ -61,6 +62,24 @@ int main() {
         check("50 ms tap", 2, 1, 0, 0, 0.375f);
         check("Quarter, then stop", 0, 0.25f, 0, first == 100 ? 1 : 0, 0.375f);
         check("Quarter, then full", 0, 0.25f, 1, first == 100 ? 2 : 1, 0.375f);
+
+        // Let the planner steer freely on the same floor, one preset at a time.
+        // A clean candidate is sufficient. Do not lock the search to one heading.
+        for (int m = 0; m < Trials::Count; ++m) {
+            auto trial = in;
+            trial.firstLegSteps = 0;
+            trial.updateMs = 16.f;
+            trial.settings.narrowPressure = true;
+            scene->smoothFirstOff = true;
+            scene->smoothBetweenOff = false;
+            Trials::Configure(m, trial, *scene);
+            CoreOutput out{};
+            Core::Solve(trial, out);
+            const Plan& p = out.best;
+            std::printf("  %c  contacts=%d  command=(%+.4f, %+.4f)  margin=%.6f\n",
+                        'A' + m, p.hitCount, out.dir.x, out.dir.y, p.minMargin);
+            ok = ok && p.valid && p.hitCount == 0 && std::isfinite(p.minMargin);
+        }
     }
     Core::ShutdownWorkers();
     return ok ? 0 : 1;

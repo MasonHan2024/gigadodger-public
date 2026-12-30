@@ -1,0 +1,335 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[margin=0.86in,columnsep=0.30in,footskip=26pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,newtxtext,newtxmath}
+\usepackage{booktabs,graphicx,xcolor,tikz,microtype}
+\usepackage{algorithm,algpseudocode}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.15}
+\usetikzlibrary{arrows.meta}
+\definecolor{ink}{HTML}{1F4E91}
+\definecolor{warm}{HTML}{A54B19}
+\definecolor{graytext}{HTML}{484E55}
+\usepackage[hidelinks,pdftitle={Failure Analysis of a Real-Time Projectile-Avoidance Planner},pdfauthor={GigaDodger project}]{hyperref}
+\newcommand{\repo}[2]{\href{https://github.com/MasonHan2024/gigadodger-public/blob/main/#1}{\textcolor{ink}{#2}}}
+\newcommand{\unitms}{\,\mathrm{ms}}
+\newcommand{\blockcap}[2]{\par\vspace{3pt}{\small\noindent\textbf{#1}\enspace #2\par}\vspace{6pt}}
+\newcommand{\tbl}[2]{\par\medskip\noindent{\small\textbf{Table #1.}\enspace #2\par}\vspace{4pt}}
+\newcommand{\tabend}{\end{tabular*}\par\endgroup\medskip}
+\newcommand{\tabstart}[1]{\begingroup\small\renewcommand{\arraystretch}{1.10}\noindent
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}#1@{}}}
+\setlength{\emergencystretch}{1em}
+\setlength{\parindent}{1em}
+\setlength{\intextsep}{9pt}
+\setlength{\tabcolsep}{3pt}
+\raggedbottom
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-12pt}{5pt}{\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-9pt}{4pt}{\normalsize\bfseries}}
+\makeatother
+\algrenewcommand\algorithmicrequire{\textbf{Input}}
+\algrenewcommand\algorithmicensure{\textbf{Output}}
+\algrenewcommand\alglinenumber[1]{\scriptsize\color{graytext}#1}
+\begin{document}
+\twocolumn[{
+\centering
+\vspace*{4pt}
+{\LARGE\bfseries Failure Analysis of a Real-Time\\[3pt]Projectile-Avoidance Planner\par}
+\vspace{9pt}
+{\normalsize GigaDodger project\quad\textperiodcentered\quad 30 December 2026\par}
+\vspace{15pt}
+}]
+\section*{Abstract}
+When a player takes damage on a route the planner judged clear, it matters which decision we inspect. We matched 2,109 recorded health declines to recent predictions in \emph{Realm of the Mad God}. In 1,541 cases the selected sample showed zero predicted hits. Among 800 incidents with four usable readings, 101 forecasts were positive at the last sample showing the old health value, compared with 229 half a second earlier. In a separate replay, extra search removed two of 85 predicted contacts, but only 19 were eligible for reconsideration. A diagnosis based on the last plan alone misses earlier warnings, while the replay leaves most predicted contacts untouched by design.
+
+\section{Introduction}
+A player stands still as a burst spreads across the screen. One projectile passes just to the left. The player steps down and right, cuts back across the gap, then waits. Figure~1 follows one such passage. The smallest sampled gap was eight hundredths of a tile.
+
+The planner, ComplexAD, runs inside the game client. It reads tracked projectiles, forecasts their motion and chooses a short route. For some shots it can use the game’s motion rules directly. A new shot, an error in the starting position or a delayed move can still invalidate a route before the next decision.
+
+When the player takes damage, we want to know which change would have helped. Should the planner have searched longer? Did it leave too little room for error? Was the danger present in the observation it used? The same pair of log entries, a clear plan followed by a health decline, is consistent with all three.
+
+Consider a shot approaching from the left. The current route crosses its path and the player takes damage. By the time the health value changes, the shot has passed. A planner with perfect knowledge of that shot could quite reasonably predict a clear route from the new position. An observer who reads only that last plan might conclude the planner never saw the shot.
+
+We test how much the answer depends on where we look in the recording. Then we ask a second question on a separate set of states. When the planner did anticipate a hit, could a more expensive search remove it?
+
+\newpage
+\section{Planner}
+For a snapshot \(s\) of terrain, hazard forecasts and player input, write a route as \(U=(u_0,\ldots,u_{H-1})\). A command gives a heading and a fraction of full speed. The planner approximates the following finite-horizon problem.
+\begin{equation}
+\begin{aligned}
+\min_U\quad & C_{\rm hazard}(U)+C_{\rm steer}(U)+V_s(x_H)\\
+\text{s.t.}\quad &x_0=x_{\rm obs},\quad x_{k+1}=F_s(x_k,u_k,k),\\
+&\lVert u_k\rVert_2\leq 1,\qquad 0\leq k<H .
+\end{aligned}
+\end{equation}
+The state stores position, movement restrictions and contacts already charged. On open ground, \(p_{k+1}=p_k+v\Delta t\,u_k\) at speed \(v\), with \(\Delta t=25\) ms. The first two terms together give the accumulated cost \(C\) of exposure to hazards and departures from the intended course. The last term prices an exit from the endpoint. The controller revises the route as new observations arrive \cite{mayne}.
+
+For an ordinary shot with centre \(q_j\) and effective half-width \(h_j\), contact during the active part \(I_j\) of a step occurs when
+\begin{equation}
+\min_{t\in I_j}\|p(t)-q_j(t)\|_\infty\le h_j.
+\end{equation}
+We test relative motion between samples. This covers a linear crossing inside a step. Curved paths depend on the accuracy of the sampled approximation.
+
+\begin{algorithm}[H]
+\caption{Four-leg beam search, uninterrupted case}
+\footnotesize
+\begin{algorithmic}[1]
+\Require Root \(x_0\), openings \(A\), width \(w\), durations \(d_i\)
+\Ensure One candidate for the outer solver
+\State \(P\gets[\,]\)
+\For{each \(a\in A\)}
+  \State \(p\gets\Call{Extend}{x_0,a,d_1}\)
+  \State \(r\gets\Call{FinishStraight}{p,a,d_2,d_3,d_4}\)
+  \State Append \(p\) to \(P\) with key \(C(r)\)
+\EndFor
+\State \(B\gets\Call{SelectOpenings}{P,w}\)
+\For{\(i=2,3,4\)}
+  \State \(Q\gets[\,]\)
+  \For{each \(p\in B\) and each \(a\in L(p)\)}
+    \State Append \(\Call{Extend}{p,a,d_i}\) to \(Q\)
+  \EndFor
+  \State Sort \(Q\) by accumulated cost \(C\)
+  \If{\(i<4\)}
+    \State \(B\gets\Call{KeepDiverse}{Q,w}\)
+  \EndIf
+\EndFor
+\State \(F\gets\) first \(\min(|Q|,\max(8,2w))\) routes in \(Q\)
+\For{each \(p\in F\)}
+   \State \(J(p)\gets C(p)+\Call{ExitCost}{p}\)
+\EndFor
+\State \Return a route in \(F\) with smallest \(J\)
+\end{algorithmic}
+\end{algorithm}
+
+\twocolumn[{\input{passage.tex}}]
+\subsection{Which move is being scored?}
+Algorithm~1 shows one branch of the solver. At a two-second horizon its usual legs last 200, 400, 600 and 800 ms. The opening set includes waiting and 16 headings at full and half speed, supplemented by the player's input, the previous route and local escape directions. Preset B also offers eight quarter-speed moves.
+
+Line 4 extends a moving opening at full speed in the same direction. An opening stop stays stopped. The search ranks these continuations by accumulated cost \(C\) and retains only their first legs. A move that works only with a quick turn can lose its place here, a consequence of beam pruning \cite{zhou}. An escape towards open ground can take the last place in the beam.
+
+On later legs \(L(p)\) offers waiting, eight headings, and variations on the last move, including turns of \(\pm 22.5^\circ\). At most six intermediate routes can share an opening. For each finalist the exit check tries stopping and up to eight directions over as much as 1.2 additional seconds. Its cheapest tested continuation contributes to the score and hit count.
+
+The outer solver can keep the player's input or select a grid path or previous route. In Figure~1 it initially chose to wait, then move down. Just 59 ms later it chose to move down and right. The difference between the lines in (a) is partly the result of a new decision. Measuring it as tracking error would penalise replanning.
+
+\newpage
+\section{Data and methods}
+\textbf{Incidents.} We matched 2,109 logged health declines from 19--24 December to their original recording windows. Each window holds up to 24 observations, normally about 100 ms apart. The recorder can group nearby losses. One entry can therefore cover several hits.
+
+The reference sample is the last observation in the window with the health value recorded before the decline. Its median age at the end of the window was 85 ms. The 90th percentile was 386 ms. Neither age identifies impact time. We preserve the original labels for the descriptive counts, including an unknown category when no usable prediction was recorded.
+
+For paired comparisons we require explicit prediction validity, a score for the selected route or retained input, and no source or input warning at that observation. This excludes older ambiguous records. We also require the same health value at each earlier sample.
+
+\textbf{Replay.} An offline experiment on build 14a used 223 states from incident windows and 93 from a Moonlight Village sequence. It reset search memory between starts. Projectile positions saved at 0, 100, 250 and 500 ms were interpolated, then extrapolated along the last available segment.
+
+\textbf{Timing.} A later 31.6-minute session on 27 December supplied snapshots and per-update timings across several maps and presets on one computer. Planner versions changed between collections. We analyse the three records separately.
+
+\clearpage
+\section{What did the planner predict?}
+\subsection{The sample nearest the health decline}
+Of 2,109 incidents, 1,541 carried a zero hit count at the reference observation, 253 a positive count and 315 an unknown label. The score can include projectiles, hazardous areas and other modelled contacts. A positive count can cover several threats along the route or its exit.
+
+\tbl{1}{Recorded labels at the reference sample. Each row is a separate selection from the archive.}
+\tabstart{lrrrr}
+\toprule
+Selection & Total & Zero & Positive & Unknown\\
+\midrule
+All declines & 2,109 & 1,541 & 253 & 315\\
+Age \(\leq 250\) ms & 1,784 & 1,329 & 202 & 253\\
+Loss \(\geq 50\) HP & 1,367 & 1,010 & 164 & 193\\
+First in burst & 1,079 & 823 & 103 & 153\\
+No keys\(^*\) & 603 & 450 & 29 & 124\\
+\bottomrule
+\tabend
+{\footnotesize\noindent \(^*\)A matched sample explicitly marked as having no input. Six incidents had no match and enter neither this row nor the age restriction.\par}
+\medskip
+Of the 2,109 declines, 550 occurred less than a second after the preceding entry. We kept the first entry following a gap of at least five seconds, along with the first observation overall. The share labelled zero rose from 73.1\% to 76.3\%. Clustering alone does not explain the large number of zeros.
+
+\begin{center}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\scriptsize]
+\foreach \d/\n/\z/\p/\y in {19/459/324/88/94,20/677/531/97/78,21/339/267/23/62,22/38/15/1/46,23/483/333/38/30,24/113/71/6/14}{
+ \node[anchor=east] at (23,\y){Dec \d};
+ \fill[black!13] (26,\y-5) rectangle (183,\y+5);
+ \fill[ink] (26,\y-5) rectangle ({26+157*(\z/\n)},\y+5);
+ \fill[black!58] ({26+157*(\z/\n)},\y-5) rectangle ({26+157*((\z+\p)/\n)},\y+5);
+ \node[anchor=east] at (207,\y){\n};}
+\foreach \x/\labelname/\col in {26/Zero/ink,72/Positive/black!58,126/Unknown/black!13}{
+ \fill[\col] (\x,105) rectangle (\x+8,112);
+ \node[anchor=west] at (\x+9,108.5) {\labelname};}
+\node[anchor=east] at (207,108.5) {\(n\)};
+\end{tikzpicture}
+\end{center}
+\blockcap{Figure 2.}{Daily shares by recorded prediction, grouped by UTC date. On 22 December, 22 of 38 labels were unknown. The short blue bar on that day mostly reflects missing evidence.}
+
+Of the 1,541 entries labelled zero, 1,465 also pass the stricter validity checks used for pairing. Some early records lack a field identifying whose motion was scored. A stored route might describe a proposed dodge while the player retained control.
+
+The archive contains damage windows only. Its 73.1\% estimates the share of recorded losses paired with a zero. Estimating the probability of damage \emph{after} a zero would require observations from periods without damage too.
+
+\newpage
+\subsection{Moving the observation back in time}
+We compared each reference prediction with three earlier predictions from the same incident.
+
+We took the closest sample 125, 250 and 500 ms earlier, allowing 60 ms on either side. We kept the 800 incidents with valid readings at all four times. This fixes the group of incidents as we move the observation time. It favours periods with stable health and regular sampling.
+
+\tbl{2}{Positive hit counts in the same 800 windows. The last two columns compare each earlier reading with the reference.}
+\tabstart{lrrr}
+\toprule
+Time (ms) & Positive & Positive to zero & Zero to positive\\
+\midrule
+\(-500\) & 229 & 171 & 43\\
+\(-250\) & 135 & 79 & 45\\
+\(-125\) & 111 & 47 & 37\\
+Reference & 101 & --- & ---\\
+\bottomrule
+\tabend
+
+Half a second earlier, 229 plans predicted contact. Only 58 of those incidents still had a positive reading at the reference. Another 43 changed in the opposite direction. The net fall of 128 therefore hides 214 changes in label.
+
+\begin{center}
+\begin{tikzpicture}[x=1pt,y=1pt,font=\footnotesize]
+\node at (65,93) {Zero};
+\node at (155,93) {Positive};
+\fill[ink!12] (21,48) rectangle (109,84);
+\fill[black!6] (111,48) rectangle (199,84);
+\fill[ink!26] (21,10) rectangle (109,46);
+\fill[black!12] (111,10) rectangle (199,46);
+\node[rotate=90] at (12,66) {Zero};
+\node[rotate=90] at (12,28) {Positive};
+\node[rotate=90] at (-1,47) {500 ms earlier};
+\foreach \x/\y/\v in {65/66/528,155/66/43,65/28/171,155/28/58}
+  \node[font=\large] at (\x,\y) {\v};
+\end{tikzpicture}
+\end{center}
+\blockcap{Figure 3.}{Rows show earlier forecasts. Columns show forecasts at the reference. Of 699 incidents labelled zero at the reference, 171 had a positive forecast earlier.}
+
+Looking at all four readings, 483 incidents stayed at zero and 35 stayed positive. The other 282 changed at least once. The positive prediction could concern a shot the player went on to dodge or a different threat altogether. The records provide no reliable link between a particular prediction and the damage source.
+
+The predicted time of contact helps narrow the question. Of the 171 positive forecasts that became zero, 147 placed the first contact by the time of the reference sample. The other 24 predicted a later contact. Counting all 171 as warnings of the observed loss would ignore that difference.
+
+The half-second offset tests sensitivity to our choice of sample. It is not an estimate of network latency.
+
+\clearpage
+\section{Extra search and clearance}
+\subsection{A second pass on the winning route}
+The replay used preset B and one search core without a wall-clock cutoff. A second pass varied stops, speeds, headings and the timing of the first turn. Each replacement had to reduce cost by more than \(10^{-3}\) without adding a contact, advancing the first one or violating the other hazard checks.
+
+\tbl{3}{Paired replay on 316 states. The cap applies per state. Cheaper, changed opening and fewer contacts count states relative to the baseline.}
+\tabstart{rrrrrr}
+\toprule
+Cap & Tried & Cheaper & Changed & Fewer & Contacts\\
+\midrule
+0 & 0 & 0 & 0 & 0 & 85\\
+8 & 760 & 4 & 3 & 2 & 83\\
+24 & 2,280 & 12 & 3 & 2 & 83\\
+72 & 6,840 & 17 & 6 & 2 & 83\\
+128 & 11,076 & 28 & 9 & 2 & 83\\
+512 & 11,100 & 28 & 9 & 2 & 83\\
+4,096 & 11,100 & 28 & 9 & 2 & 83\\
+\bottomrule
+\tabend
+
+The extra search found cheaper routes for 28 starts. Nineteen kept the same opening command. Seven changed the command on routes already clear. In the remaining two, the contact count fell from two to one and from one to zero. Both gains appeared within eight proposals.
+
+The pass required a complete four-leg route whose score, contacts, first contact time and margin it could reproduce. Only 95 starts qualified. Of the 61 starts with predicted hits, 15 qualified, accounting for 19 contacts. Thus the totals in Table~3 split as
+\[
+  85=66+19 \quad\longrightarrow\quad 83=66+17 .
+\]
+The same 66 contacts occur on both sides because the pass could never change them. Whether a different first search could avoid them remains open. Increasing the cap from 128 to 4,096 added just 24 completed evaluations across the entire sample. No start used more than 149.
+
+\subsection{Close calls}
+Of 1,541 zero-labelled incidents, 1,438 recorded a margin below 100 tiles. This cutoff excludes placeholder values. Their median margin was 0.31 tiles. In 334 cases it was below 0.1 tiles. At ten tiles per second a projectile travels that distance in ten milliseconds. The direction of relative motion determines whether this narrows the gap. The recorded margin also includes the planner's allowance for error.
+
+\newpage
+\subsection{Two routes with the same endpoint}
+A player moves at up to 7.5 tiles/s. Two horizontal shots cross the player's column, the first at the starting row, the second 0.75 tiles above it at 250 ms. Both have half-width 0.25 tiles and speed 10 tiles/s.
+
+A full-speed tap for 50 ms and a quarter-speed move for 200 ms both cover 0.375 tiles. When the first shot crosses at 100 ms, only the tap clears it. Move the crossing to 175 ms and both clear it. Now the slower player must decide whether to stop. Accelerating at 200 ms puts the player at exactly 0.75 tiles when the second shot arrives.
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.8cm,xmin=0,xmax=300,ymin=0,ymax=1.05,axis lines*=left,
+ xtick={0,50,100,150,200,250,300},ytick={0,.25,.5,.75,1},
+ tick label style={font=\scriptsize},label style={font=\footnotesize},
+ xlabel={Elapsed time (ms)},ylabel={Displacement (tiles)}]
+\fill[black!14] (axis cs:150,0) rectangle (axis cs:200,.25);
+\fill[black!14] (axis cs:225,.5) rectangle (axis cs:275,1);
+\addplot[ink,line width=.95pt] coordinates {(0,0)(50,.375)(300,.375)};
+\addplot[black,dashed,line width=.9pt] coordinates {(0,0)(200,.375)(300,.375)};
+\addplot[warm,line width=1pt] coordinates {(200,.375)(290,1.05)};
+\node[font=\scriptsize,ink] at (axis cs:73,.47){Tap};
+\node[font=\scriptsize] at (axis cs:81,.076){Slow step};
+\node[font=\scriptsize,warm] at (axis cs:172,.81){Accelerate};
+\draw[warm,thin] (axis cs:208,.79)--(axis cs:253,.79);
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\blockcap{Figure 4.}{The later crossing. Shaded rectangles show contact. The dashed route can stop at 200 ms. Line 4 of Algorithm 1 first ranks this opening using the rising continuation.}
+
+Could the solver actually miss this dodge? We gave it both scenes and let it move freely. All eight presets found a clear diagonal route in both scenes. In the later crossing, the minimum margin varied from 0.0037 to 0.602 tiles. A binary hit count hides that difference.
+
+\tbl{4}{Minimum model margin in the second scene. Presets with the same printed margin share a row.}
+\tabstart{lrr}
+\toprule
+Preset & Opening velocity / full speed & Tiles\\
+\midrule
+A, C, H & \((-0.924,-0.383)\) & 0.0037\\
+F & \((0.462,-0.191)\) & 0.0370\\
+B, D, E, G & \((0.383,0.924)\) & 0.6018\\
+\bottomrule
+\tabend
+
+The fixed routes expose a weakness of straight continuation as a ranking rule. The full searches show why this example alone cannot establish a failure of the solver. An alternative outside the original column was available in both scenes.
+
+\clearpage
+\section{Time and missing observations}
+The 27 December session contains 31,038 world snapshots over 31.6 minutes. Timing starts after the sensor pass and ends before the movement request. With at least one shot present, the median was 1.82 ms and the 99th percentile 8.50 ms. More than half of all snapshots had no shots.
+
+\tbl{5}{Planning time by recorded projectile count, in milliseconds. The final column counts intervals longer than \(1/60\) s.}
+\tabstart{lrrrr}
+\toprule
+Shots & Snapshots & Median & 99th & Over\\
+\midrule
+0 & 15,799 & 0.014 & 1.77 & 0\\
+1--99 & 9,631 & 1.27 & 4.34 & 1\\
+100--399 & 4,279 & 2.48 & 10.69 & 4\\
+400 or more & 1,329 & 3.83 & 10.88 & 0\\
+\midrule
+All & 31,038 & 0.65 & 6.85 & 5\\
+\bottomrule
+\tabend
+
+The recorder also kept a short diagnostic entry for each intervening update. Among 105,851 update records, 14 exceeded the same threshold. The two clocks cover slightly different portions of planning. Their counts overlap and should not be added. Neither measures the time spent acquiring the scene or rendering a frame.
+
+\subsection{What the projectile limit removed}
+In Figure~1 the sensor counted 1,461 enemy projectile records. It discarded 28 in an initial distance check. The primary pass admitted 960 and reached its limit with 473 candidates left. That accounts for the whole difference. How many of the 473 could have reached the player is unknown.
+
+This snapshot also reported an enemy limit. One flag covers both limits and other warnings. Across the session, 2,311 snapshots carried this flag. The specific counter for candidates left by the primary projectile pass was positive in 464 snapshots, or 1.5\% of the session.
+
+In the earlier incident records, 515 windows contained at least one warning. Only 261 had a warning at the reference sample itself. We cannot tell how many of those warnings came from the projectile limit.
+
+\subsection{A fair timing comparison}
+Given a fixed budget, we would compare refining the winner with spending one more evaluation on each opening before pruning. For the latter, try a stop alongside the straight continuation. Record which opening survives, how much clearance it leaves and whether the move arrived on time.
+
+The time a command must be held is a separate constraint. In \emph{Talakat}, Khalifa et al.~\cite{khalifa} varied action repetition and thinking time independently. The distinction matters here. A controller required to hold a command for 200 ms cannot execute the 50 ms tap in Section~5.3, however long it searches.
+
+\newpage
+\section{Discussion}
+In 171 paired windows a positive forecast became zero over half a second. A successful dodge could produce that sequence. So could a collision whose damage reached the recorder later. To distinguish the two, we need to follow a specific projectile across updates.
+
+We would start the next experiment with a contact record that joins source identity, observation time and the movement actually applied. For each identified shot, first establish whether the sensor admitted it. If so, replay the recorded movement against the forecast that was available then. A forecast that misses the realised contact on the same movement points to geometry or timing. If the forecast agrees, compare the selected move with alternatives from that same observation.
+
+For a route that loses its last exit early, the endpoint check deserves particular attention. Jung et al.~\cite{jung} require a trajectory to a safe set from every nominal state within a time bound. Our endpoint check can accept a route with no way back midway. Conversely, failure of the few continuations we try cannot establish an inevitable collision, which requires collision under every admissible continuation \cite{fraichard}.
+
+
+
+\section{Conclusion}
+Shifting the observation by half a second more than doubled the positive count in our paired sample. In replay, 66 of 85 contacts were outside the extra search. We cannot yet rank the causes of damage. The next useful measurement is the earliest decision at which the player lost a viable exit, linked to the hazard that eventually hit.
+
+\smallskip
+{\small\noindent\textbf{Materials.} \repo{docs/failure-analysis/README.md}{Analysis and aggregate data}, \repo{examples/two_shots.cpp}{crossing tests} and \repo{docs/pilot/README.md}{replay decisions}. Full recordings remain private.\par}
+\renewcommand{\bibfont}{\footnotesize}
+\setlength{\bibsep}{2pt}
+\bibliographystyle{unsrtnat}
+\bibliography{../paper/references}
+\end{document}

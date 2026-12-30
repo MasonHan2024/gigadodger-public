@@ -11,7 +11,7 @@ The queue modules came from the installed 1.5.0 script. An in-memory host and in
 | Suite | Observed result | What it checks |
 | --- | ---: | --- |
 | C++ crossing example | Passed | Stationary control and eight proposed moves |
-| C++ two-shot example | 8 cases passed | Position at 200 ms and contacts for four commands at two crossing times |
+| C++ two-shot example | 8 fixed routes and 16 free solves passed | Position and hit counts for fixed commands, then all eight presets on both scenes |
 | C++ preset tests | 124 passed | Candidate directions, turn timing, trial settings, movement scale and crossing decisions |
 | C++ follow and route tests | 47 + 28 passed | Anchor selection, support radius, manual control, tile uncertainty and route geometry |
 | Node.js tests | 133 passed | Routing, run completion, integration with simulated hosts and health accounting |

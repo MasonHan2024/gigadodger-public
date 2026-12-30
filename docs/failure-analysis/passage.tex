@@ -1,0 +1,52 @@
+% Position panel uses tiles with +y up. Plan and trace cover the first second.
+\begin{minipage}{.45\textwidth}
+\centering
+\begin{tikzpicture}[x=.57cm,y=.57cm,font=\scriptsize]
+  \begin{scope}
+    \clip (-5.5,-5.5) rectangle (5.5,5.5);
+    \input{boxes.tex}
+    \draw[ink,densely dashed,line width=1.1pt] (0,0)--(0,-5.088);
+    \draw[ink,line width=.9pt](-.11,-5.088)--(.11,-5.088);
+    \draw[warm,line width=1.25pt,line join=round]
+      (0,0)--(.1001,-.3029)--(.1977,-.5984)--(.3227,-.9766)
+      --(-.0845,-1.3837)--(-.5229,-1.6682)--(-.8334,-1.8618)
+      --(-1.0542,-1.9893)--(-1.2681,-2.1127)--(-1.4623,-2.2249);
+    \foreach \x/\y in {.3227/-.9766,-.0845/-1.3837,-1.4623/-2.2249}
+      \draw[fill=white,draw=warm,line width=.85pt] (\x,\y) circle(1.6pt);
+    \fill[ink] (0,0) circle (2.2pt);
+  \end{scope}
+  \draw (-5.5,-5.5) rectangle (5.5,5.5);
+  \foreach \t in {-4,-2,0,2,4}{
+    \draw (\t,-5.5)--(\t,-5.62) node[below,inner sep=1pt]{\t};
+    \draw (-5.5,\t)--(-5.62,\t) node[left,inner sep=1pt]{\t};}
+  \node[below] at (0,-6.08) {$x$ (tiles)};
+  \node[rotate=90] at (-6.48,0) {$y$ (tiles)};
+  \node[ink,anchor=west] at (.14,.03) {Player};
+  \node[ink,anchor=west] at (.22,-2.57) {Planned};
+  \node[warm,anchor=north east,fill=white,inner sep=1pt] at (-1.63,-2.37) {Recorded};
+\end{tikzpicture}\par
+{\small (a) Contact boxes and the first second of motion}
+\end{minipage}\hfill%
+\begin{minipage}{.54\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=7.32cm,xmin=-2000,xmax=4000,ymin=-.17,ymax=1.75,
+ xtick={-2000,-1000,0,1000,2000,3000,4000},xticklabels={$-2$,$-1$,0,1,2,3,4},
+ xlabel={Time from snapshot (s)},ylabel={Sampled clearance (tiles)},
+ tick label style={font=\footnotesize},label style={font=\footnotesize},
+ axis lines*=left,ymajorgrids,grid style={black!12}]
+\fill[black!10] (axis cs:-2000,-.17) rectangle (axis cs:4000,0);
+\draw[black!60,densely dashed] (axis cs:0,0)--(axis cs:0,1.75);
+\draw[black!70,thin] (axis cs:-2000,0)--(axis cs:4000,0);
+\addplot[ink,line width=.78pt,mark=*,mark size=.9pt] table[x=t,y=c] {clear.dat};
+\addplot[only marks,mark=*,mark size=2.2pt,warm] coordinates {(59,.0822)};
+\node[font=\scriptsize] at (axis cs:-764,-.085){Box overlap};
+\node[font=\footnotesize,anchor=west,warm,inner sep=1pt] at (axis cs:1190,.085) {0.082 tiles at 59 ms};
+\draw[warm,thin] (axis cs:83,.083)--(axis cs:1140,.085);
+\end{axis}
+\end{tikzpicture}\par
+{\small (b) Nearest projectile over six seconds}
+\end{minipage}
+\blockcap{Figure 1.}{A passage through the Forgotten King's patience phase in the Shatters. In (a), the player starts at the origin. Grey squares show the 50 projectile contact boxes that intersect the plot. Arrows give their forecast displacement over 500 ms. The dashed line projects the initial commands on open ground. The solid line joins recorded positions. In (b), each dot gives the instantaneous box clearance to the nearest ordinary shot. Positive values indicate separation. The 94 samples span six seconds.}
+\hrule height .35pt
+\vspace{8pt}

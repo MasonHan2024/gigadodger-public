@@ -2,6 +2,10 @@
 
 GigaDodger plans short routes through moving hazards. It also models the decisions around a run, including when to regroup, wait at a portal, or give up on a route because the next tile is unknown.
 
+**[Failure Analysis of a Real-Time Projectile-Avoidance Planner](output/pdf/failure-analysis.pdf)**
+
+In 800 recorded health declines, 101 plans predicted a hit at the last observation showing the previous health value. Half a second earlier, 229 did. [The paired results and analysis](docs/failure-analysis/) show why choosing a different observation changes the diagnosis.
+
 **Technical note · [When does extra search change a dodge?](docs/dodge-planning.md)**
 
 [Read the PDF](output/pdf/dodge-planning.pdf) · [LaTeX and figures](docs/paper/) · [Anonymized decisions and analysis](docs/pilot/)
