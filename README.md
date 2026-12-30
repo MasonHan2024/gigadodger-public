@@ -2,15 +2,7 @@
 
 GigaDodger plans short routes through moving hazards. It also models the decisions around a run, including when to regroup, wait at a portal, or give up on a route because the next tile is unknown.
 
-**[Failure Analysis of a Real-Time Projectile-Avoidance Planner](output/pdf/failure-analysis.pdf)**
-
-In 800 recorded health declines, the number of plans predicting a hit fell from 229 to 101 over the half-second before the last observation showing the previous health value. The paper traces those changes through individual dodges and compares controllers in 1,050 simulated scenes. The [data and analysis](docs/failure-analysis/) include paired outcomes and a [breakdown of recorded clips by map](docs/failure-analysis/maps.tsv).
-
-**Technical note · [When does extra search change a dodge?](docs/dodge-planning.md)**
-
-[Read the PDF](output/pdf/dodge-planning.pdf) · [LaTeX and figures](docs/paper/) · [Anonymized decisions and analysis](docs/pilot/)
-
-In a pilot on 316 recorded starting states, a second search pass lowered the route score in 28 cases at a cap of 128 proposals. It changed nine opening moves and reduced predicted contacts in two cases. The note explains why the other score improvements could leave the player moving in exactly the same direction.
+[Failure Analysis of a Real-Time Projectile-Avoidance Planner with Exact Forecasts (PDF)](output/pdf/failure-analysis.pdf)
 
 This repository is the **offline source snapshot** of the 1.5.0 planner and queue, with the December 30 health-accounting correction. It includes two standalone C++ examples and a JavaScript simulation suite. They run without a game installation, account, network connection, or external dataset.
 
@@ -30,7 +22,7 @@ Run `build\Release\crossing.exe` with the Visual Studio generator. With Ninja, c
 
 The example prints the predicted contact count and first movement vector. The vector's length is the fraction of full speed. In the Windows test run, staying put produced one modeled contact. All eight presets found a path with zero modeled contacts. This small case checks that the solver responds to a crossing. It cannot rank the presets by survival rate.
 
-The [two-shot example](examples/two_shots.cpp) reproduces Figure 2 in the paper. Run `two_shots.exe` from the same build directory to see how a 50 ms tap and a 200 ms slow step can reach the same spot while meeting different shots. The example checks all eight outcomes through the planner’s route evaluator.
+Run the [two-shot example](examples/two_shots.cpp) with `two_shots.exe` from the same build directory to see how a 50 ms tap and a 200 ms slow step can reach the same spot while meeting different shots. The example checks all eight outcomes through the planner’s route evaluator.
 
 ## Explore the decisions
 

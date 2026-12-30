@@ -15,7 +15,6 @@
 *.log
 *.jsonl
 *.csv
-!/docs/pilot/decisions.csv
 *.xml
 *.zip
 .env*
